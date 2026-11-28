@@ -46,30 +46,70 @@ function Head({title,desc,img}){
 }
 
 function Auth({onDone}){
-  const[email,setE]=useState(''),[pw,setP]=useState(''),[msg,setM]=useState('');
+  const[email,setE]=useState(''),[pw,setP]=useState(''),[msg,setM]=useState(''),[need,setNeed]=useState(false),[busy,setBusy]=useState(false);
+  const hindi=m=>{
+    const s=(m||'').toLowerCase();
+    if(s.includes('not confirmed'))return 'आपके ईमेल की पुष्टि नहीं हुई है। ईमेल में आया पुष्टि-लिंक खोलें (Spam/Promotions फ़ोल्डर भी देखें), या नीचे "पुष्टि मेल दोबारा भेजें" दबाएँ।';
+    if(s.includes('invalid login'))return 'ईमेल या पासवर्ड गलत है।';
+    if(s.includes('already registered'))return 'यह ईमेल पहले से पंजीकृत है। कृपया "प्रवेश करें" दबाएँ।';
+    if(s.includes('at least 6'))return 'पासवर्ड कम से कम 6 अक्षर का होना चाहिए।';
+    if(s.includes('rate limit')||s.includes('too many'))return 'बहुत अधिक प्रयास हो गए हैं। कुछ देर बाद फिर कोशिश करें।';
+    if(s.includes('invalid')&&s.includes('email'))return 'कृपया सही ईमेल पता लिखें।';
+    return m;
+  };
   const go=async up=>{
-    const r=up?await sb.auth.signUp({email,password:pw}):await sb.auth.signInWithPassword({email,password:pw});
-    setM(r.error?r.error.message:up?'खाता बन गया। यदि ईमेल पुष्टि माँगे तो पुष्टि करके प्रवेश करें।':'');
-    if(!r.error&&!up)onDone?.();
+    const e=email.trim();
+    if(!e||!pw)return setM('ईमेल और पासवर्ड दोनों लिखें।');
+    setBusy(true);setNeed(false);setM('');
+    const r=up?await sb.auth.signUp({email:e,password:pw}):await sb.auth.signInWithPassword({email:e,password:pw});
+    setBusy(false);
+    if(r.error){
+      setM(hindi(r.error.message));
+      if((r.error.message||'').toLowerCase().includes('not confirmed'))setNeed(true);
+      return;
+    }
+    if(up){
+      if(r.data?.session){
+        setM('स्वागत है! आपका खाता बन गया है और आप प्रवेश कर चुके हैं।');
+        onDone?.(true);
+      }else if(r.data?.user?.identities?.length===0){
+        setM('यह ईमेल पहले से पंजीकृत है। कृपया "प्रवेश करें" दबाएँ।');
+      }else{
+        setM('खाता बन गया। आपके ईमेल पर पुष्टि-लिंक भेजा गया है। उसे खोलकर प्रवेश करें (Spam/Promotions फ़ोल्डर भी देखें)।');
+        setNeed(true);
+      }
+    }else onDone?.(false);
+  };
+  const resend=async()=>{
+    const e=email.trim();
+    if(!e)return setM('पहले ऊपर अपना ईमेल लिखें।');
+    const{error}=await sb.auth.resend({type:'signup',email:e});
+    setM(error?hindi(error.message):'पुष्टि मेल दोबारा भेज दिया गया है। Spam/Promotions फ़ोल्डर भी देखें।');
   };
   const reset=async()=>{
-    if(!email)return setM('पहले ऊपर अपना ईमेल लिखें।');
-    const{error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/naya-password'});
-    setM(error?error.message:'पासवर्ड बदलने का लिंक आपके ईमेल पर भेज दिया गया है।');
+    if(!email.trim())return setM('पहले ऊपर अपना ईमेल लिखें।');
+    const{error}=await sb.auth.resetPasswordForEmail(email.trim(),{redirectTo:location.origin+'/naya-password'});
+    setM(error?hindi(error.message):'पासवर्ड बदलने का लिंक आपके ईमेल पर भेज दिया गया है।');
   };
   return(
     <div className="box">
       <h2>प्रवेश करें</h2>
-      <input placeholder="ईमेल" value={email} onChange={e=>setE(e.target.value)}/>
+      <input type="email" placeholder="ईमेल" value={email} onChange={e=>setE(e.target.value)}/>
       <input type="password" placeholder="पासवर्ड (कम से कम 6 अक्षर)" value={pw} onChange={e=>setP(e.target.value)}/>
       <div className="row">
-        <button onClick={()=>go(false)}>प्रवेश करें</button>
-        <button className="alt" onClick={()=>go(true)}>नया खाता बनाएँ</button>
+        <button disabled={busy} onClick={()=>go(false)}>प्रवेश करें</button>
+        <button className="alt" disabled={busy} onClick={()=>go(true)}>नया खाता बनाएँ</button>
         <button className="alt" onClick={reset}>पासवर्ड भूल गए?</button>
+        {need&&<button className="alt" onClick={resend}>पुष्टि मेल दोबारा भेजें</button>}
       </div>
       <p className="note">{msg}</p>
     </div>
   );
+}
+
+function LoginPage(){
+  const nav=useNavigate();
+  return<main><Auth onDone={isNew=>nav(isNew?'/likhein':'/')}/></main>;
 }
 
 function Layout({user,ed,children}){
@@ -755,7 +795,7 @@ export default function App(){
         <Route path="/admin" element={ed?<Mine user={user} admin/>:<main><p className="note">यह पृष्ठ केवल संपादक के लिए है।</p></main>}/>
         <Route path="/sadasya" element={ed?<Members/>:<main><p className="note">यह पृष्ठ केवल संपादक के लिए है।</p></main>}/>
         <Route path="/naya-password" element={<PwChange/>}/>
-        <Route path="/login" element={<main><Auth/></main>}/>
+        <Route path="/login" element={<LoginPage/>}/>
       </Routes>
     </Layout>
   );
