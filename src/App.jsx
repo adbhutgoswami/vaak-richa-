@@ -244,7 +244,7 @@ function Patrika(){
                   <article key={p.id} id={'p-'+p.id} className="part">
                     <h3>{p.title}</h3>
                     <small>{p.author_name} · {fmt(p.created_at)}</small>
-                    {p.image_url&&<img src={p.image_url} alt="" style={{maxWidth:'100%',display:'block',margin:'10px 0'}}/>}
+                    {p.image_url&&<img src={p.image_url} alt="" loading="lazy" decoding="async" style={{maxWidth:'100%',display:'block',margin:'10px 0'}}/>}
                     <p className="body">{p.body}</p>
                     {mine.length>0&&(
                       <div>
@@ -403,18 +403,43 @@ function Category(){
   );
 }
 
+/* चित्र अपलोड से पहले छोटा किया जाता है (अधिकतम 1200 px, JPEG) ताकि पाठकों को भारी फ़ाइल डाउनलोड न करनी पड़े */
+async function shrinkImage(file){
+  try{
+    if(!file.type.startsWith('image/')||file.type==='image/gif'||file.type==='image/svg+xml')return file;
+    const bmp=await createImageBitmap(file);
+    const attempts=[[1200,0.8],[1000,0.7],[800,0.65]];
+    let best=null;
+    for(const[max,q]of attempts){
+      const s=Math.min(1,max/Math.max(bmp.width,bmp.height));
+      const w=Math.max(1,Math.round(bmp.width*s)),h=Math.max(1,Math.round(bmp.height*s));
+      const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+      const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,w,h);cx.drawImage(bmp,0,0,w,h);
+      const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',q));
+      if(!blob)break;
+      best=blob;
+      if(blob.size<=300*1024)break;
+    }
+    if(!best||best.size>=file.size)return file;
+    return new File([best],file.name.replace(/\.\w+$/,'')+'.jpg',{type:'image/jpeg'});
+  }catch{return file;}
+}
+
 function Editor({user,ed,post}){
   const nav=useNavigate();
   const sp=new URLSearchParams(location.search);
   const[t,setT]=useState(post?.title||''),[a,setA]=useState(post?.author_name||''),[c,setC]=useState(post?.category||sp.get('shreni')||'साहित्य'),[b,setB]=useState(post?.body||''),[bio,setBio]=useState(post?.bio||''),[img,setImg]=useState(post?.image_url||''),[pv,setPv]=useState(false),[msg,setM]=useState('');
   if(!user)return<main><p className="note">रचना प्रकाशित करने के लिए पहले प्रवेश करें।</p><Auth/></main>;
   const up=async e=>{
-    const f=e.target.files[0];
-    if(!f)return;
+    const f0=e.target.files[0];
+    if(!f0)return;
+    setM('चित्र तैयार हो रहा है…');
+    const f=await shrinkImage(f0);
     const p=user.id+'/'+Date.now()+'-'+f.name.replace(/[^\w.]/g,'');
-    const{error}=await sb.storage.from('images').upload(p,f);
+    const{error}=await sb.storage.from('images').upload(p,f,{cacheControl:'31536000',contentType:f.type});
     if(error)return setM(error.message);
     setImg(sb.storage.from('images').getPublicUrl(p).data.publicUrl);
+    setM('');
   };
   const save=async()=>{
     if(!t.trim()||!a.trim()||!b.trim())return setM('नाम, शीर्षक और रचना भरना आवश्यक है।');
