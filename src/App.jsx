@@ -343,6 +343,11 @@ function EditorNote({user,ed}){
   );
 }
 
+/* पुरस्कार के विजेता का पोस्टर इस तारीख़-समय से मुख्य पृष्ठ पर अपने-आप दिखने लगेगा */
+const VIJETA_SHOW_FROM=new Date('2026-12-31T10:00:00+05:30');
+/* ...और इस तारीख़ से (7 जनवरी 2027 की सुबह 12 बजे से) अपने-आप हट जाएगा */
+const VIJETA_SHOW_TILL=new Date('2027-01-07T00:00:00+05:30');
+
 function Home({user,ed}){
   const[f,setF]=useState([]),[cnt,setCnt]=useState({});
   useEffect(()=>{
@@ -356,6 +361,7 @@ function Home({user,ed}){
   return(
     <main>
       <Head title="मुख्य पृष्ठ" desc="शब्दों की यात्रा, विचारों का संगम"/>
+      {new Date()>=VIJETA_SHOW_FROM&&new Date()<VIJETA_SHOW_TILL&&<p className="center"><img src="/vijeta-2026.jpg" width="540" height="675" alt="प्रकाश परिमल स्मृति साहित्य पुरस्कार 2026: विजेता सुमन भकत, लघुकथा संगमरमर की राजकुमारी" style={{maxWidth:'100%',height:'auto',borderRadius:8,boxShadow:'0 2px 12px rgba(0,0,0,.25)'}}/></p>}
       {f[0]&&<Link to={'/post/'+f[0].slug} className="feat"><span>संपादकीय</span><h2>{f[0].title}</h2><p>{f[0].body.slice(0,160)}…</p></Link>}
       <div className="grid">
         {CATS.map(([n,c,i])=>(
